@@ -6,64 +6,99 @@ const authRoutes = require("./routes/authRoutes");
 
 dotenv.config();
 
-if (!process.env.JWT_SECRET) {
-  console.error("JWT_SECRET is missing in environment variables");
-  process.exit(1);
-}
-
-connectDB();
-
 const app = express();
 
-// Allow configured frontend origins (handles trailing slashes from Vercel URLs)
+// CORS configuration
 const allowedOrigins = [
   "http://localhost:5173",
   process.env.CLIENT_URL
 ].filter(Boolean).map(url => url.trim().replace(/\/+$/, ""));
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes("*")) {
-        return callback(null, true);
-      }
-      const cleanOrigin = origin.replace(/\/+$/, "");
-      if (allowedOrigins.includes(cleanOrigin)) {
-        return callback(null, true);
-      }
-      return callback(new Error("Not allowed by CORS"));
-    },
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-  })
-);
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin.replace(/\/+$/, ""))) {
+      return callback(null, true);
+    }
+
+    return callback(new Error("Not allowed by CORS"));
+  },
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+  credentials: true
+}));
 
 app.use(express.json());
 
-// Health check routes (useful for Render deployment verification)
+// JWT configuration check
+app.use((req, res, next) => {
+  if (!process.env.JWT_SECRET) {
+    return res.status(500).json({
+      message: "JWT_SECRET is missing in environment variables"
+    });
+  }
+  next();
+});
+
+// Homepage
 app.get("/", (req, res) => {
-  res.json({ message: "User Authentication API is running" });
+  res.json({
+    message: "User Authentication API is running"
+  });
 });
 
-app.get("/api/health", (req, res) => {
-  res.json({ status: "ok" });
+// Health check
+app.get("/api/health", async (req, res) => {
+  try {
+    await connectDB();
+    res.json({ status: "ok", database: "connected" });
+  } catch (error) {
+    console.error("Database connection error:", error.message);
+    res.status(503).json({
+      status: "error",
+      database: "disconnected"
+    });
+  }
 });
 
-// Auth routes
+// Connect MongoDB before authentication routes
+app.use("/api/auth", async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    console.error("MongoDB connection failed:", error.message);
+    res.status(503).json({
+      message: "Database connection unavailable"
+    });
+  }
+});
+
+// Authentication routes
 app.use("/api/auth", authRoutes);
 
 // 404 handler
 app.use((req, res) => {
-  res.status(404).json({ message: "Route not found" });
+  res.status(404).json({
+    message: "Route not found"
+  });
 });
 
-// Global error handler
+// Error handler
 app.use((err, req, res, next) => {
-  console.error("Error:", err.message);
-  res.status(500).json({ message: err.message || "Internal server error" });
+  console.error("Server error:", err.message);
+  res.status(500).json({
+    message: "Internal server error"
+  });
 });
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+// Local development
+if (require.main === module) {
+  const PORT = process.env.PORT || 5000;
+
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
+
+// Export Express application
+module.exports = app;
