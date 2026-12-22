@@ -16,10 +16,10 @@ connectDB();
 const app = express();
 
 // Allow configured frontend origins (handles trailing slashes from Vercel URLs)
-const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
-  .split(",")
-  .map((url) => url.trim().replace(/\/+$/, ""))
-  .filter(Boolean);
+const allowedOrigins = [
+  "http://localhost:5173",
+  process.env.CLIENT_URL
+].filter(Boolean).map(url => url.trim().replace(/\/+$/, ""));
 
 app.use(
   cors({
