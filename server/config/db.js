@@ -1,16 +1,34 @@
 const mongoose = require("mongoose");
 
+let cached = global.mongoose;
+
+if (!cached) {
+  cached = global.mongoose = {
+    conn: null,
+    promise: null,
+  };
+}
+
 const connectDB = async () => {
-  try {
+  if (cached.conn) {
+    return cached.conn;
+  }
+
+  if (!cached.promise) {
     if (!process.env.MONGO_URI) {
-      throw new Error("MONGO_URI is missing in environment variables");
+      throw new Error("MONGO_URI is missing");
     }
 
-    const conn = await mongoose.connect(process.env.MONGO_URI);
-    console.log(`MongoDB connected: ${conn.connection.host}`);
+    cached.promise = mongoose.connect(process.env.MONGO_URI);
+  }
+
+  try {
+    cached.conn = await cached.promise;
+    console.log("MongoDB connected successfully");
+    return cached.conn;
   } catch (error) {
-    console.error("MongoDB connection error:", error.message);
-    process.exit(1);
+    cached.promise = null;
+    throw error;
   }
 };
 
