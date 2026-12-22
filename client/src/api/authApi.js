@@ -1,4 +1,4 @@
-const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/+$/, "");
+const API_BASE = import.meta.env.VITE_API_URL || "";
 
 const TOKEN_KEY = "auth_token";
 const USER_KEY = "auth_user";
